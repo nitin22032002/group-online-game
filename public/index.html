@@ -12,17 +12,71 @@
     <div id="welcomeScreen" class="screen active">
       <div class="container">
         <h1>🎭 MAFIA GAME 🎭</h1>
+        <p class="subtitle">A thrilling social deduction game for 5+ players</p>
+        
+        <!-- Quick How to Play -->
+        <div class="help-section">
+          <button class="help-toggle" onclick="document.getElementById('helpContent').style.display = document.getElementById('helpContent').style.display === 'none' ? 'block' : 'none'">📖 How to Play</button>
+          <div id="helpContent" class="help-content" style="display: none;">
+            <h3>Game Overview:</h3>
+            <p><strong>Roles:</strong></p>
+            <ul>
+              <li>🔴 <strong>Mafia:</strong> Eliminate villagers at night</li>
+              <li>🔵 <strong>Police:</strong> Investigate one player each night</li>
+              <li>🟢 <strong>Doctor:</strong> Protect one player each night</li>
+              <li>⚪ <strong>Villager:</strong> Vote to eliminate suspects during the day</li>
+            </ul>
+            <p><strong>Game Flow:</strong></p>
+            <ol>
+              <li><strong>Night Phase:</strong> Mafia kills, Doctor saves, Police investigates</li>
+              <li><strong>Day Phase:</strong> Discuss and vote to eliminate a suspect</li>
+              <li>Repeat until Mafia is eliminated or Mafia equals/outnumbers villagers</li>
+            </ol>
+            <p><strong>Modes:</strong></p>
+            <ul>
+              <li><strong>Online Mode:</strong> Each player controls their own role</li>
+              <li><strong>Offline Mode:</strong> One God player controls all night actions (for in-person play)</li>
+            </ul>
+          </div>
+        </div>
+        
         <div class="welcome-options">
           <div class="input-group">
             <input type="text" id="playerName" placeholder="Enter your name" maxlength="20">
+            <span class="input-hint">💡 This is how others will see you</span>
           </div>
-          <button id="createGroupBtn" class="btn btn-primary">Create Group</button>
-          <button id="randomJoinBtn" class="btn btn-secondary">Join Random Game</button>
-          <div class="divider">OR</div>
-          <div class="input-group">
-            <input type="text" id="groupIdInput" placeholder="Enter Group ID" maxlength="6">
+          
+          <div class="game-mode-selection">
+            <p class="section-label">Choose Game Mode:</p>
+            <div class="mode-options-wrapper">
+              <label class="mode-option" title="Each player receives a role and plays individually">
+                <input type="radio" name="gameModeWelcome" value="online" checked> 
+                <span>🌐 Online</span>
+              </label>
+              <label class="mode-option" title="One player (God) controls all night actions for in-person games">
+                <input type="radio" name="gameModeWelcome" value="offline"> 
+                <span>🎮 Offline</span>
+              </label>
+            </div>
           </div>
-          <button id="joinGroupBtn" class="btn btn-secondary">Join Group</button>
+          
+          <div class="action-section">
+            <p class="section-label">Start or Join:</p>
+            <button id="createGroupBtn" class="btn btn-primary" title="Create a new game room">
+              ➕ Create New Game
+            </button>
+            <button id="randomJoinBtn" class="btn btn-secondary" title="Join any available online game">
+              🎲 Join Random Game
+            </button>
+            <div class="divider">OR</div>
+            <div class="input-group">
+              <input type="text" id="groupIdInput" placeholder="Enter Group ID (e.g., ABC123)" maxlength="6">
+              <span class="input-hint">💡 Get this code from your host</span>
+            </div>
+            <button id="joinGroupBtn" class="btn btn-secondary" title="Join a specific game with its code">
+              🔗 Join with Code
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -30,17 +84,50 @@
     <!-- Waiting Room -->
     <div id="waitingRoom" class="screen">
       <div class="container">
-        <h2>Waiting Room</h2>
+        <h2>⏳ Waiting Room</h2>
         <div class="group-info">
           <p>Group ID: <strong id="displayGroupId"></strong></p>
-          <button id="copyGroupIdBtn" class="btn btn-small">Copy ID</button>
+          <button id="copyGroupIdBtn" class="btn btn-small" title="Copy and share with friends">📋 Copy ID</button>
+          <p class="info-hint">💡 Share this code with friends to invite them!</p>
         </div>
         <div id="playersList" class="players-list"></div>
         <div id="hostControls" class="host-controls" style="display: none;">
-          <button id="startGameBtn" class="btn btn-primary">Start Game</button>
-          <p class="info-text">Need at least 5 players to start</p>
+          <div class="config-section">
+            <label class="config-toggle">
+              <input type="checkbox" id="useCustomConfig"> ⚙️ Use Custom Configuration
+            </label>
+            <p class="info-hint">💡 Customize role distribution and timers, or use defaults</p>
+            
+            <div id="customConfigPanel" style="display: none; margin-top: 15px;">
+              <div class="config-row" style="margin-bottom: 15px;">
+                <label>Configuration Mode: 
+                  <select id="configMode">
+                    <option value="percentage">Percentage</option>
+                    <option value="number">Number of Players</option>
+                  </select>
+                </label>
+              </div>
+              
+              <h4>Role Distribution</h4>
+              <div class="config-row">
+                <label id="mafiaLabel">Mafia: <input type="number" id="mafiaValue" min="1" value="20"><span id="mafiaUnit">%</span></label>
+                <label id="policeLabel">Police: <input type="number" id="policeValue" min="1" value="10"><span id="policeUnit">%</span></label>
+                <label id="doctorLabel">Doctor: <input type="number" id="doctorValue" min="1" value="10"><span id="doctorUnit">%</span></label>
+              </div>
+              <p class="info-text" id="villagerDisplay">Villagers: 60%</p>
+              
+              <h4>Timers (seconds)</h4>
+              <div class="config-row">
+                <label>Night Action: <input type="number" id="nightTimerInput" min="30" max="300" value="60"></label>
+                <label>Day Voting: <input type="number" id="dayTimerInput" min="60" max="600" value="180"></label>
+              </div>
+            </div>
+          </div>
+          
+          <button id="startGameBtn" class="btn btn-primary">🎮 Start Game</button>
+          <p class="info-text">⚠️ Need at least 5 players to start</p>
         </div>
-        <p id="waitingMessage" class="info-text">Waiting for host to start the game...</p>
+        <p id="waitingMessage" class="info-text">⏳ Waiting for host to start the game...</p>
       </div>
     </div>
 
@@ -49,8 +136,11 @@
       <div class="game-container">
         <!-- Header -->
         <div class="game-header">
+          <button id="togglePlayersBtn" class="icon-btn" title="Toggle Players List">
+            <span id="playersIcon">👥</span>
+          </button>
           <div class="role-info">
-            <p>Your Role: <span id="playerRole" class="role-badge"></span></p>
+            <p><span id="currentPlayerName" style="font-weight: bold; color: #FFD700;"></span> - Role: <span id="playerRole" class="role-badge"></span></p>
           </div>
           <div class="phase-info">
             <p id="currentPhase"></p>
@@ -60,7 +150,7 @@
         <!-- Main Game Area -->
         <div class="game-main">
           <!-- Players List -->
-          <div class="game-sidebar">
+          <div class="game-sidebar" id="playersSidebar" style="display: none;">
             <h3>Players</h3>
             <div id="gamePlayers" class="game-players-list"></div>
           </div>
@@ -72,7 +162,7 @@
             <!-- Night Phase Actions -->
             <div id="nightActions" class="actions-panel" style="display: none;">
               <h3 id="nightActionTitle"></h3>
-              <div id="nightTimer" class="voting-timer">Time remaining: 1:00</div>
+              <div id="nightTimerDisplay" class="voting-timer">Time remaining: 1:00</div>
               <div id="targetSelection" class="target-selection"></div>
               <button id="confirmActionBtn" class="btn btn-primary" style="display: none;">Confirm Action</button>
             </div>
@@ -120,7 +210,10 @@
       <div class="container">
         <h1 id="gameOverTitle"></h1>
         <p id="gameOverMessage" class="game-over-message"></p>
-        <button id="backToMenuBtn" class="btn btn-primary">Back to Menu</button>
+        <div style="display: flex; gap: 10px; justify-content: center; margin-top: 20px;">
+          <button id="restartGameBtn" class="btn btn-primary">Restart Game</button>
+          <button id="backToMenuBtn" class="btn btn-secondary">Back to Menu</button>
+        </div>
       </div>
     </div>
 

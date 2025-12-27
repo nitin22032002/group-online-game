@@ -17,11 +17,40 @@ function generateGroupId() {
   return Math.random().toString(36).substr(2, 6).toUpperCase();
 }
 
-// Assign roles based on percentages
-function assignRoles(playerCount) {
-  const mafiaCount = Math.ceil(playerCount * 0.2);
-  const policeCount = Math.ceil(playerCount * 0.1);
-  const doctorCount = Math.ceil(playerCount * 0.1);
+// Assign roles based on percentages or numbers
+function assignRoles(playerCount, config = null) {
+  let mafiaCount, policeCount, doctorCount;
+  
+  if (config && config.mode === 'number') {
+    // Number mode - use exact counts
+    mafiaCount = config.mafiaCount || 0;
+    policeCount = config.policeCount || 0;
+    doctorCount = config.doctorCount || 0;
+    
+    // Validate that counts don't exceed player count
+    const totalSpecialRoles = mafiaCount + policeCount + doctorCount;
+    if (totalSpecialRoles >= playerCount) {
+      // Fall back to default percentages if invalid
+      mafiaCount = Math.ceil(playerCount * 0.2);
+      policeCount = Math.ceil(playerCount * 0.1);
+      doctorCount = Math.ceil(playerCount * 0.1);
+    }
+  } else if (config && config.mode === 'percentage') {
+    // Percentage mode - calculate from percentages
+    const mafiaPercent = config.mafiaPercent / 100;
+    const policePercent = config.policePercent / 100;
+    const doctorPercent = config.doctorPercent / 100;
+    
+    mafiaCount = Math.ceil(playerCount * mafiaPercent);
+    policeCount = Math.ceil(playerCount * policePercent);
+    doctorCount = Math.ceil(playerCount * doctorPercent);
+  } else {
+    // Default percentages (20/10/10)
+    mafiaCount = Math.ceil(playerCount * 0.2);
+    policeCount = Math.ceil(playerCount * 0.1);
+    doctorCount = Math.ceil(playerCount * 0.1);
+  }
+  
   const villagerCount = playerCount - mafiaCount - policeCount - doctorCount;
 
   const roles = [
@@ -44,7 +73,7 @@ io.on('connection', (socket) => {
   console.log('New client connected:', socket.id);
 
   // Create a new group
-  socket.on('createGroup', (playerName) => {
+  socket.on('createGroup', ({ playerName, mode }) => {
     const groupId = generateGroupId();
     const group = {
       id: groupId,
@@ -66,7 +95,10 @@ io.on('connection', (socket) => {
       votes: new Map(),
       votesFinished: new Set(), // Track who has finished voting
       turnStartTime: null,
-      chatHistory: []
+      chatHistory: [],
+      mode: mode || 'online', // online or offline
+      godPlayer: null, // For offline mode
+      config: null // Custom game configuration
     };
 
     groups.set(groupId, group);
@@ -90,11 +122,11 @@ io.on('connection', (socket) => {
       return;
     }
     
-    // Find a group that hasn't started yet
+    // Find a group that hasn't started yet and is in online mode
     let foundGroup = null;
     
     for (const [groupId, group] of groups.entries()) {
-      if (!group.gameStarted && group.players.length < 20) {
+      if (!group.gameStarted && group.players.length < 20 && group.mode === 'online') {
         foundGroup = { id: groupId, group };
         break;
       }
@@ -148,7 +180,7 @@ io.on('connection', (socket) => {
   });
 
   // Start game
-  socket.on('startGame', (groupId) => {
+  socket.on('startGame', ({ groupId, config }) => {
     const group = groups.get(groupId);
     
     if (!group || group.host !== socket.id) {
@@ -160,11 +192,35 @@ io.on('connection', (socket) => {
       socket.emit('error', 'Need at least 5 players to start');
       return;
     }
-
-    const roles = assignRoles(group.players.length);
-    group.players.forEach((player, index) => {
-      player.role = roles[index];
-    });
+    
+    // Store custom config if provided
+    if (config) {
+      group.config = config;
+    }
+    
+    // In offline mode, select a random God player
+    if (group.mode === 'offline') {
+      const randomIndex = Math.floor(Math.random() * group.players.length);
+      group.godPlayer = group.players[randomIndex].id;
+      
+      // Assign roles to non-God players
+      const nonGodPlayers = group.players.filter(p => p.id !== group.godPlayer);
+      const roles = assignRoles(nonGodPlayers.length, group.config);
+      
+      group.players.forEach((player) => {
+        if (player.id === group.godPlayer) {
+          player.role = 'god';
+        } else {
+          const playerIndex = nonGodPlayers.findIndex(p => p.id === player.id);
+          player.role = roles[playerIndex];
+        }
+      });
+    } else {
+      const roles = assignRoles(group.players.length, group.config);
+      group.players.forEach((player, index) => {
+        player.role = roles[index];
+      });
+    }
 
     group.gameStarted = true;
     group.phase = 'night-mafia';
@@ -172,15 +228,24 @@ io.on('connection', (socket) => {
 
     // Send role to each player privately
     group.players.forEach(player => {
+      const isGod = group.mode === 'offline' && player.id === group.godPlayer;
       io.to(player.id).emit('roleAssigned', {
         role: player.role,
         isAlive: player.isAlive,
-        players: group.players.map(p => ({ id: p.id, name: p.name, isAlive: p.isAlive }))
+        players: group.players.map(p => ({ id: p.id, name: p.name, isAlive: p.isAlive })),
+        isGod: isGod,
+        mode: group.mode,
+        allRoles: isGod ? group.players.map(p => ({ id: p.id, name: p.name, role: p.role })) : null
       });
     });
 
     io.to(groupId).emit('gameStarted');
-    startNightPhase(group);
+    
+    if (group.mode === 'offline') {
+      startOfflineNightPhase(group);
+    } else {
+      startNightPhase(group);
+    }
   });
 
   // Night actions
@@ -189,8 +254,12 @@ io.on('connection', (socket) => {
     if (!group || group.phase !== 'night-mafia') return;
 
     const player = group.players.find(p => p.id === socket.id);
-    if (player && player.role === 'mafia' && player.isAlive) {
-      const target = group.players.find(p => p.id === targetId);
+    // In offline mode, allow God to perform action; otherwise check for mafia role
+    const canPerformAction = (group.mode === 'offline' && socket.id === group.godPlayer) || 
+                            (player && player.role === 'mafia' && player.isAlive);
+    
+    if (canPerformAction) {
+      // Allow null targetId for skipping kill
       group.nightActions.mafiaTarget = targetId;
       
       // Notify all alive mafia members
@@ -206,7 +275,11 @@ io.on('connection', (socket) => {
     if (!group || group.phase !== 'night-doctor') return;
 
     const player = group.players.find(p => p.id === socket.id);
-    if (player && player.role === 'doctor' && player.isAlive) {
+    // In offline mode, allow God to perform action; otherwise check for doctor role
+    const canPerformAction = (group.mode === 'offline' && socket.id === group.godPlayer) || 
+                            (player && player.role === 'doctor' && player.isAlive);
+    
+    if (canPerformAction) {
       const target = group.players.find(p => p.id === targetId);
       group.nightActions.doctorTarget = targetId;
       
@@ -223,7 +296,11 @@ io.on('connection', (socket) => {
     if (!group || group.phase !== 'night-police') return;
 
     const player = group.players.find(p => p.id === socket.id);
-    if (player && player.role === 'police' && player.isAlive) {
+    // In offline mode, allow God to perform action; otherwise check for police role
+    const canPerformAction = (group.mode === 'offline' && socket.id === group.godPlayer) || 
+                            (player && player.role === 'police' && player.isAlive);
+    
+    if (canPerformAction) {
       const target = group.players.find(p => p.id === targetId);
       const isMafia = target && target.role === 'mafia';
       
@@ -244,6 +321,21 @@ io.on('connection', (socket) => {
 
     const player = group.players.find(p => p.id === socket.id);
     if (!player || !player.isAlive) return;
+
+    // Handle offline mode - God confirms each action sequentially
+    if (group.mode === 'offline' && socket.id === group.godPlayer) {
+      if (group.phase === 'night-mafia') {
+        if (group.nightTimer) clearTimeout(group.nightTimer);
+        startOfflineDoctorPhase(group);
+      } else if (group.phase === 'night-doctor') {
+        if (group.nightTimer) clearTimeout(group.nightTimer);
+        startOfflinePolicePhase(group);
+      } else if (group.phase === 'night-police') {
+        if (group.nightTimer) clearTimeout(group.nightTimer);
+        processNightResults(group);
+      }
+      return;
+    }
 
     // Send system message when action is confirmed
     if (group.phase === 'night-mafia' && player.role === 'mafia') {
@@ -334,7 +426,8 @@ io.on('connection', (socket) => {
     if (!group || (group.phase !== 'day-voting' && group.phase !== 'day-revoting')) return;
 
     const player = group.players.find(p => p.id === socket.id);
-    if (player && player.isAlive) {
+    // Prevent God from voting in offline mode
+    if (player && player.isAlive && !(group.mode === 'offline' && socket.id === group.godPlayer)) {
       group.votes.set(socket.id, targetId);
       
       // Calculate current vote counts
@@ -361,6 +454,9 @@ io.on('connection', (socket) => {
 
     const player = group.players.find(p => p.id === socket.id);
     if (!player || !player.isAlive) return;
+    
+    // Prevent God from locking votes in offline mode
+    if (group.mode === 'offline' && socket.id === group.godPlayer) return;
 
     // Mark this player as finished voting
     group.votesFinished.add(socket.id);
@@ -370,8 +466,10 @@ io.on('connection', (socket) => {
       message: 'Your vote has been locked in. Waiting for others...' 
     });
     
-    // Get all alive players
-    const alivePlayers = group.players.filter(p => p.isAlive);
+    // Get all alive players (exclude God in offline mode)
+    const alivePlayers = group.mode === 'offline'
+      ? group.players.filter(p => p.isAlive && p.id !== group.godPlayer)
+      : group.players.filter(p => p.isAlive);
     
     // Notify everyone about voting progress
     io.to(groupId).emit('votingProgress', {
@@ -389,6 +487,56 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('restartGame', ({ groupId }) => {
+    const group = groups.get(groupId);
+    if (!group) return;
+
+    // Store mode and config before reset
+    const previousMode = group.mode;
+    const previousConfig = { ...group.config };
+    const previousNightTimer = group.config?.nightTimer || 60;
+    const previousDayTimer = group.config?.dayTimer || 180;
+
+    // Reset game state
+    group.gameStarted = false;
+    group.phase = 'waiting';
+    group.nightActions = {
+      mafiaTarget: null,
+      doctorTarget: null,
+      policeCheck: null,
+      policeResult: null
+    };
+    group.votes.clear();
+    group.votesFinished.clear();
+    group.turnStartTime = null;
+    
+    // Restore mode and config
+    group.mode = previousMode;
+    group.config = previousConfig;
+    group.godPlayer = null;
+    
+    // Clear any active timers
+    if (group.nightTimer) {
+      clearTimeout(group.nightTimer);
+      group.nightTimer = null;
+    }
+    
+    // Reset all players to alive and remove roles
+    group.players.forEach(player => {
+      player.isAlive = true;
+      player.role = null;
+    });
+
+    // Notify all players about restart
+    io.to(groupId).emit('gameRestarted', {
+      mode: previousMode,
+      config: previousConfig
+    });
+    io.to(groupId).emit('playersUpdate', group.players);
+    
+    console.log(`Game restarted in group ${groupId} with mode: ${previousMode}`);
+  });
+
   socket.on('disconnect', () => {
     console.log('Client disconnected:', socket.id);
     
@@ -401,105 +549,83 @@ io.on('connection', (socket) => {
         const playerRole = disconnectedPlayer.role;
         const wasAlive = disconnectedPlayer.isAlive;
         
-        group.players.splice(playerIndex, 1);
-        
-        if (group.players.length === 0) {
+        // If game has started, end the game immediately
+        if (group.gameStarted) {
+          io.to(groupId).emit('gameOver', {
+            winner: 'none',
+            message: `Game ended - ${playerName} disconnected from the game`,
+            allRoles: group.players.map(p => ({ name: p.name, role: p.role }))
+          });
+          
+          // Clean up timers
+          if (group.nightTimer) clearTimeout(group.nightTimer);
+          if (group.votingTimer) clearTimeout(group.votingTimer);
+          
+          // Delete the group
           groups.delete(groupId);
         } else {
-          io.to(groupId).emit('playersUpdate', group.players);
+          // Game not started, just remove player
+          group.players.splice(playerIndex, 1);
           
-          // Notify group about disconnection
-          if (group.gameStarted) {
-            // Notify everyone
-            io.to(groupId).emit('playerDisconnected', {
-              name: playerName,
-              role: playerRole,
-              wasAlive: wasAlive
-            });
-            
-            // If disconnected player was mafia, notify mafia team
-            if (playerRole === 'mafia') {
-              const mafiaPlayers = group.players.filter(p => p.role === 'mafia' && p.isAlive);
-              mafiaPlayers.forEach(m => {
-                io.to(m.id).emit('systemMessage', `⚠️ ${playerName} (MAFIA) has disconnected from the game`);
-              });
-            }
-            
-            // Check win conditions after disconnection
-            checkWinConditions(group);
+          if (group.players.length === 0) {
+            groups.delete(groupId);
+          } else {
+            io.to(groupId).emit('playersUpdate', group.players);
+            io.to(groupId).emit('systemMessage', `${playerName} has left the waiting room`);
           }
         }
       }
     });
   });
 
-  // Audio communication
-  socket.on('startAudio', ({ groupId }) => {
-    socket.to(groupId).emit('playerAudioStart', socket.id);
-  });
-
-  socket.on('stopAudio', ({ groupId }) => {
-    socket.to(groupId).emit('playerAudioStop', socket.id);
-  });
-
-  socket.on('audioData', ({ groupId, role, phase }) => {
-    const group = groups.get(groupId);
-    if (!group) return;
-
-    const player = group.players.find(p => p.id === socket.id);
-    if (!player || !player.isAlive) return;
-
-    // Send audio only to appropriate players based on phase
-    if (phase.includes('MAFIA') && player.role === 'mafia') {
-      const mafiaPlayers = group.players.filter(p => p.role === 'mafia' && p.isAlive && p.id !== socket.id);
-      mafiaPlayers.forEach(m => {
-        io.to(m.id).emit('receiveAudio', { playerId: socket.id });
-      });
-    } else if (phase.includes('DOCTOR') && player.role === 'doctor') {
-      const doctors = group.players.filter(p => p.role === 'doctor' && p.isAlive && p.id !== socket.id);
-      doctors.forEach(d => {
-        io.to(d.id).emit('receiveAudio', { playerId: socket.id });
-      });
-    } else if (phase.includes('POLICE') && player.role === 'police') {
-      const police = group.players.filter(p => p.role === 'police' && p.isAlive && p.id !== socket.id);
-      police.forEach(p => {
-        io.to(p.id).emit('receiveAudio', { playerId: socket.id });
-      });
-    } else if (phase.includes('DAY') && player.isAlive) {
-      // Broadcast to all alive players during day
-      const alivePlayers = group.players.filter(p => p.isAlive && p.id !== socket.id);
-      alivePlayers.forEach(p => {
-        io.to(p.id).emit('receiveAudio', { playerId: socket.id });
-      });
-    }
-  });
+  // Audio communication - WebRTC signaling
+  socket.on('audioReady', ({ groupId }) => {const group = groups.get(groupId);if (!group) return;   const player = group.players.find(p => p.id === socket.id);    if (!player || !player.isAlive) return;    // Notify other players in the group to initiate connections\n    const otherPlayers = group.players.filter(p => p.id !== socket.id && p.isAlive);\n    otherPlayers.forEach(p => {\n      io.to(p.id).emit('initiateAudioConnection', { peerId: socket.id });\n    });\n  });\n\n  socket.on('audioStopped', ({ groupId }) => {\n    const group = groups.get(groupId);\n    if (!group) return;\n\n    // Notify other players that this peer disconnected audio\n    const otherPlayers = group.players.filter(p => p.id !== socket.id);\n    otherPlayers.forEach(p => {\n      io.to(p.id).emit('peerDisconnected', { peerId: socket.id });\n    });\n  });\n\n  socket.on('audioOffer', ({ groupId, targetId, offer }) => {\n    io.to(targetId).emit('audioOffer', {\n      fromId: socket.id,\n      offer: offer\n    });\n  });\n\n  socket.on('audioAnswer', ({ groupId, targetId, answer }) => {\n    io.to(targetId).emit('audioAnswer', {\n      fromId: socket.id,\n      answer: answer\n    });\n  });\n\n  socket.on('iceCandidate', ({ groupId, targetId, candidate }) => {\n    io.to(targetId).emit('iceCandidate', {\n      fromId: socket.id,\n      candidate: candidate\n    });\n  });
 });
 
 function startNightPhase(group) {
-  const mafiaPlayers = group.players.filter(p => p.role === 'mafia' && p.isAlive);
-  const alivePlayers = group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
+  const nightTimer = group.config?.nightTimer || 60;
+  // Exclude God from target list in offline mode
+  const alivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.isAlive && p.id !== group.godPlayer).map(p => ({ id: p.id, name: p.name }))
+    : group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
   
-  mafiaPlayers.forEach(m => {
-    io.to(m.id).emit('nightPhase', {
+  // In offline mode, send action prompt to God only
+  if (group.mode === 'offline' && group.godPlayer) {
+    const mafiaPlayers = group.players.filter(p => p.role === 'mafia' && p.isAlive);
+    io.to(group.godPlayer).emit('nightPhase', {
       phase: 'mafia',
       message: 'Mafia, choose your target',
       players: alivePlayers,
       mafiaMembers: mafiaPlayers.map(p => ({ id: p.id, name: p.name })),
-      currentTurn: 'Mafia',
-      timeLimit: 60
+      currentTurn: 'Mafia'
     });
-  });
+  } else {
+    // Online mode: send to actual mafia players
+    const mafiaPlayers = group.players.filter(p => p.role === 'mafia' && p.isAlive);
+    mafiaPlayers.forEach(m => {
+      io.to(m.id).emit('nightPhase', {
+        phase: 'mafia',
+        message: 'Mafia, choose your target',
+        players: alivePlayers,
+        mafiaMembers: mafiaPlayers.map(p => ({ id: p.id, name: p.name })),
+        currentTurn: 'Mafia',
+        timeLimit: nightTimer
+      });
+    });
+  }
   
-  // Auto-advance after 60 seconds
+  // Auto-advance after configured time
   if (group.nightTimer) clearTimeout(group.nightTimer);
   group.nightTimer = setTimeout(() => {
     if (group.phase === 'night-mafia') {
       startDoctorPhase(group);
     }
-  }, 60000);
+  }, nightTimer * 1000);
 
-  // Notify alive others they're waiting
-  const otherAlivePlayers = group.players.filter(p => p.role !== 'mafia' && p.isAlive);
+  // Notify alive others they're waiting (skip God in offline mode)
+  const otherAlivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.role !== 'mafia' && p.isAlive && p.id !== group.godPlayer)
+    : group.players.filter(p => p.role !== 'mafia' && p.isAlive);
   otherAlivePlayers.forEach(p => {
     io.to(p.id).emit('nightPhase', {
       phase: 'waiting',
@@ -510,9 +636,15 @@ function startNightPhase(group) {
 }
 
 function startDoctorPhase(group) {
+  const nightTimer = group.config?.nightTimer || 60;
+  // Exclude God from target list in offline mode
+  const alivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.isAlive && p.id !== group.godPlayer).map(p => ({ id: p.id, name: p.name }))
+    : group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
+  
   const doctors = group.players.filter(p => p.role === 'doctor' && p.isAlive);
   
-  // If all doctors are dead, show normal phase to everyone and skip to police phase after 20 seconds
+  // If all doctors are dead, skip to police phase
   if (doctors.length === 0) {
     const allPlayers = group.players;
     allPlayers.forEach(p => {
@@ -523,7 +655,6 @@ function startDoctorPhase(group) {
       });
     });
     
-    // Auto-advance to police phase after 20 seconds
     if (group.nightTimer) clearTimeout(group.nightTimer);
     group.nightTimer = setTimeout(() => {
       if (group.phase === 'night-doctor') {
@@ -534,28 +665,60 @@ function startDoctorPhase(group) {
     return;
   }
   
-  const alivePlayers = group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
-  
-  doctors.forEach(d => {
-    io.to(d.id).emit('nightPhase', {
+  // In offline mode, send action prompt to God only (only if doctors are alive)
+  if (group.mode === 'offline' && group.godPlayer) {
+    io.to(group.godPlayer).emit('nightPhase', {
       phase: 'doctor',
       message: 'Doctor, choose who to save',
       players: alivePlayers,
       doctorMembers: doctors.map(p => ({ id: p.id, name: p.name })),
-      currentTurn: 'Doctor',
-      timeLimit: 60
+      currentTurn: 'Doctor'
     });
-  });
+    
+    // Send waiting message to all other players immediately
+    const otherPlayers = group.players.filter(p => p.id !== group.godPlayer);
+    otherPlayers.forEach(p => {
+      io.to(p.id).emit('nightPhase', {
+        phase: 'waiting',
+        message: 'Night time... Please wait',
+        currentTurn: 'Doctor'
+      });
+    });
+    
+    // Auto-advance after 20 seconds to give illusion of waiting
+    if (group.nightTimer) clearTimeout(group.nightTimer);
+    group.nightTimer = setTimeout(() => {
+      if (group.phase === 'night-doctor') {
+        startPolicePhase(group);
+      }
+    }, 20000);
+    return;
+  } else {
+    // Online mode: send to actual doctor players
+    doctors.forEach(d => {
+      io.to(d.id).emit('nightPhase', {
+        phase: 'doctor',
+        message: 'Doctor, choose who to save',
+        players: alivePlayers,
+        doctorMembers: doctors.map(p => ({ id: p.id, name: p.name })),
+        currentTurn: 'Doctor',
+        timeLimit: nightTimer
+      });
+    });
+  }
   
-  // Auto-advance after 60 seconds
+  // Auto-advance after configured time
   if (group.nightTimer) clearTimeout(group.nightTimer);
   group.nightTimer = setTimeout(() => {
     if (group.phase === 'night-doctor') {
       startPolicePhase(group);
     }
-  }, 60000);
+  }, nightTimer * 1000);
 
-  const otherAlivePlayers = group.players.filter(p => p.role !== 'doctor' && p.isAlive);
+  // Notify alive others they're waiting (skip God in offline mode)
+  const otherAlivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.role !== 'doctor' && p.isAlive && p.id !== group.godPlayer)
+    : group.players.filter(p => p.role !== 'doctor' && p.isAlive);
   otherAlivePlayers.forEach(p => {
     io.to(p.id).emit('nightPhase', {
       phase: 'waiting',
@@ -566,9 +729,15 @@ function startDoctorPhase(group) {
 }
 
 function startPolicePhase(group) {
+  const nightTimer = group.config?.nightTimer || 60;
+  // Exclude God from target list in offline mode
+  const alivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.isAlive && p.id !== group.godPlayer).map(p => ({ id: p.id, name: p.name }))
+    : group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
+  
   const police = group.players.filter(p => p.role === 'police' && p.isAlive);
   
-  // If all police are dead, show normal phase to everyone and skip to day phase after 20 seconds
+  // If all police are dead, skip to day phase
   if (police.length === 0) {
     const allPlayers = group.players;
     allPlayers.forEach(p => {
@@ -579,7 +748,6 @@ function startPolicePhase(group) {
       });
     });
     
-    // Auto-advance to day phase after 20 seconds
     if (group.nightTimer) clearTimeout(group.nightTimer);
     group.nightTimer = setTimeout(() => {
       if (group.phase === 'night-police') {
@@ -589,29 +757,136 @@ function startPolicePhase(group) {
     return;
   }
   
-  const alivePlayers = group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }));
-  
-  police.forEach(p => {
-    io.to(p.id).emit('nightPhase', {
+  // In offline mode, send action prompt to God only (only if police are alive)
+  if (group.mode === 'offline' && group.godPlayer) {
+    io.to(group.godPlayer).emit('nightPhase', {
       phase: 'police',
       message: 'Police, check someone',
       players: alivePlayers,
       policeMembers: police.map(p => ({ id: p.id, name: p.name })),
-      currentTurn: 'Police',
-      timeLimit: 60
+      currentTurn: 'Police'
     });
-  });
+    
+    // Send waiting message to all other players immediately
+    const otherPlayers = group.players.filter(p => p.id !== group.godPlayer);
+    otherPlayers.forEach(p => {
+      io.to(p.id).emit('nightPhase', {
+        phase: 'waiting',
+        message: 'Night time... Please wait',
+        currentTurn: 'Police'
+      });
+    });
+    
+    // Auto-advance after 20 seconds to give illusion of waiting
+    if (group.nightTimer) clearTimeout(group.nightTimer);
+    group.nightTimer = setTimeout(() => {
+      if (group.phase === 'night-police') {
+        processNightResults(group);
+      }
+    }, 5000);
+    return;
+  } else {
+    // Online mode: send to actual police players
+    police.forEach(p => {
+      io.to(p.id).emit('nightPhase', {
+        phase: 'police',
+        message: 'Police, check someone',
+        players: alivePlayers,
+        policeMembers: police.map(p => ({ id: p.id, name: p.name })),
+        currentTurn: 'Police',
+        timeLimit: nightTimer
+      });
+    });
+  }
   
-  // Auto-advance after 60 seconds
+  // Auto-advance after configured time
   if (group.nightTimer) clearTimeout(group.nightTimer);
   group.nightTimer = setTimeout(() => {
     if (group.phase === 'night-police') {
       processNightResults(group);
     }
-  }, 60000);
+  }, nightTimer * 1000);
 
-  const otherAlivePlayers = group.players.filter(p => p.role !== 'police' && p.isAlive);
+  // Notify alive others they're waiting (skip God in offline mode)
+  const otherAlivePlayers = group.mode === 'offline'
+    ? group.players.filter(p => p.role !== 'police' && p.isAlive && p.id !== group.godPlayer)
+    : group.players.filter(p => p.role !== 'police' && p.isAlive);
   otherAlivePlayers.forEach(p => {
+    io.to(p.id).emit('nightPhase', {
+      phase: 'waiting',
+      message: 'Night time... Please wait',
+      currentTurn: 'Police'
+    });
+  });
+}
+
+function startOfflineNightPhase(group) {
+  group.phase = 'night-mafia';
+  const godId = group.godPlayer;
+  // Exclude God from target list
+  const alivePlayers = group.players.filter(p => p.isAlive && p.id !== godId).map(p => ({ id: p.id, name: p.name }));
+  
+  // Send God interface for Mafia turn (no timer in offline mode)
+  io.to(godId).emit('nightPhase', {
+    phase: 'mafia',
+    message: 'God Mode: Choose Mafia target',
+    players: alivePlayers,
+    currentTurn: 'Mafia'
+  });
+  
+  // Send waiting message to all other players
+  const otherPlayers = group.players.filter(p => p.id !== godId);
+  otherPlayers.forEach(p => {
+    io.to(p.id).emit('nightPhase', {
+      phase: 'waiting',
+      message: 'Night time... Please wait',
+      currentTurn: 'Mafia'
+    });
+  });
+}
+
+function startOfflineDoctorPhase(group) {
+  group.phase = 'night-doctor';
+  const godId = group.godPlayer;
+  // Exclude God from target list
+  const alivePlayers = group.players.filter(p => p.isAlive && p.id !== godId).map(p => ({ id: p.id, name: p.name }));
+  
+  // Send God interface for Doctor turn (no timer in offline mode)
+  io.to(godId).emit('nightPhase', {
+    phase: 'doctor',
+    message: 'God Mode: Choose Doctor save target',
+    players: alivePlayers,
+    currentTurn: 'Doctor'
+  });
+  
+  // Send waiting message to all other players
+  const otherPlayers = group.players.filter(p => p.id !== godId);
+  otherPlayers.forEach(p => {
+    io.to(p.id).emit('nightPhase', {
+      phase: 'waiting',
+      message: 'Night time... Please wait',
+      currentTurn: 'Doctor'
+    });
+  });
+}
+
+function startOfflinePolicePhase(group) {
+  group.phase = 'night-police';
+  const godId = group.godPlayer;
+  // Exclude God from target list
+  const alivePlayers = group.players.filter(p => p.isAlive && p.id !== godId).map(p => ({ id: p.id, name: p.name }));
+  
+  // Send God interface for Police turn (no timer in offline mode)
+  io.to(godId).emit('nightPhase', {
+    phase: 'police',
+    message: 'God Mode: Choose Police investigation target',
+    players: alivePlayers,
+    currentTurn: 'Police'
+  });
+  
+  // Send waiting message to all other players
+  const otherPlayers = group.players.filter(p => p.id !== godId);
+  otherPlayers.forEach(p => {
     io.to(p.id).emit('nightPhase', {
       phase: 'waiting',
       message: 'Night time... Please wait',
@@ -625,6 +900,7 @@ function processNightResults(group) {
   
   let killedPlayer = null;
   
+  // Only process kill if mafia selected a target (not null/skip)
   if (mafiaTarget && mafiaTarget !== doctorTarget) {
     const player = group.players.find(p => p.id === mafiaTarget);
     if (player) {
@@ -647,36 +923,44 @@ function processNightResults(group) {
   group.votes.clear();
 
   io.to(group.id).emit('dayPhase', {
-    killedPlayer: killedPlayer ? { id: killedPlayer.id, name: killedPlayer.name } : null,
+    killedPlayer: killedPlayer ? { 
+      id: killedPlayer.id, 
+      name: killedPlayer.name,
+      role: killedPlayer.role === 'mafia' ? killedPlayer.role : null,
+      isMafia: killedPlayer.role === 'mafia'
+    } : null,
     players: group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }))
   });
 
-  // Auto start voting after 5 seconds
+  const dayTimer = group.config?.dayTimer || 180;
+  
+  // Auto start voting after 10 seconds
   setTimeout(() => {
     if (group.phase === 'day-discussion') {
       startVotingPhase(group);
     }
-  }, 5000);
+  }, 10000);
   
-  // Auto end voting after 3 minutes (5 seconds delay + 180 seconds voting)
+  // Auto end voting after configured day timer + 10 seconds delay
   setTimeout(() => {
     if (group.phase === 'day-voting') {
       processVotingResults(group);
     }
-  }, 185000);
+  }, (dayTimer * 1000) + 10000);
 }
 
 function startVotingPhase(group) {
   group.phase = 'day-voting';
+  const dayTimer = group.config?.dayTimer || 180;
+  
+  // Exclude God from voting list in offline mode
+  const votablePlayers = group.mode === 'offline' 
+    ? group.players.filter(p => p.isAlive && p.id !== group.godPlayer)
+    : group.players.filter(p => p.isAlive);
+  
   io.to(group.id).emit('votingPhase', {
-    players: group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }))
-  });
-}
-
-function startVotingPhase(group) {
-  group.phase = 'day-voting';
-  io.to(group.id).emit('votingPhase', {
-    players: group.players.filter(p => p.isAlive).map(p => ({ id: p.id, name: p.name }))
+    players: votablePlayers.map(p => ({ id: p.id, name: p.name })),
+    timeLimit: dayTimer
   });
 }
 
@@ -886,7 +1170,7 @@ function checkWinConditions(group) {
     return;
   }
 }
-
+});
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
