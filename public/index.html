@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mafia Game</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Welcome Screen -->
+    <div id="welcomeScreen" class="screen active">
+      <div class="container">
+        <h1>🎭 MAFIA GAME 🎭</h1>
+        <div class="welcome-options">
+          <div class="input-group">
+            <input type="text" id="playerName" placeholder="Enter your name" maxlength="20">
+          </div>
+          <button id="createGroupBtn" class="btn btn-primary">Create Group</button>
+          <button id="randomJoinBtn" class="btn btn-secondary">Join Random Game</button>
+          <div class="divider">OR</div>
+          <div class="input-group">
+            <input type="text" id="groupIdInput" placeholder="Enter Group ID" maxlength="6">
+          </div>
+          <button id="joinGroupBtn" class="btn btn-secondary">Join Group</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Waiting Room -->
+    <div id="waitingRoom" class="screen">
+      <div class="container">
+        <h2>Waiting Room</h2>
+        <div class="group-info">
+          <p>Group ID: <strong id="displayGroupId"></strong></p>
+          <button id="copyGroupIdBtn" class="btn btn-small">Copy ID</button>
+        </div>
+        <div id="playersList" class="players-list"></div>
+        <div id="hostControls" class="host-controls" style="display: none;">
+          <button id="startGameBtn" class="btn btn-primary">Start Game</button>
+          <p class="info-text">Need at least 5 players to start</p>
+        </div>
+        <p id="waitingMessage" class="info-text">Waiting for host to start the game...</p>
+      </div>
+    </div>
+
+    <!-- Game Screen -->
+    <div id="gameScreen" class="screen">
+      <div class="game-container">
+        <!-- Header -->
+        <div class="game-header">
+          <div class="role-info">
+            <p>Your Role: <span id="playerRole" class="role-badge"></span></p>
+          </div>
+          <div class="phase-info">
+            <p id="currentPhase"></p>
+          </div>
+        </div>
+
+        <!-- Main Game Area -->
+        <div class="game-main">
+          <!-- Players List -->
+          <div class="game-sidebar">
+            <h3>Players</h3>
+            <div id="gamePlayers" class="game-players-list"></div>
+          </div>
+
+          <!-- Game Actions -->
+          <div class="game-content">
+            <div id="gameMessage" class="game-message"></div>
+            
+            <!-- Night Phase Actions -->
+            <div id="nightActions" class="actions-panel" style="display: none;">
+              <h3 id="nightActionTitle"></h3>
+              <div id="nightTimer" class="voting-timer">Time remaining: 1:00</div>
+              <div id="targetSelection" class="target-selection"></div>
+              <button id="confirmActionBtn" class="btn btn-primary" style="display: none;">Confirm Action</button>
+            </div>
+
+            <!-- Day Phase Actions -->
+            <div id="dayActions" class="actions-panel" style="display: none;">
+              <div id="nightResults" class="results-panel"></div>
+              <div id="votingPanel" style="display: none;">
+                <h3>Vote to Eliminate</h3>
+                <div id="votingTimer" class="voting-timer">Time remaining: 3:00</div>
+                <div id="voteSelection" class="target-selection"></div>
+              </div>
+              <button id="endVotingBtn" class="btn btn-danger" style="display: none;">End Voting</button>
+            </div>
+
+            <!-- Waiting Panel -->
+            <div id="waitingPanel" class="waiting-panel" style="display: none;">
+              <p>Please wait while others make their moves...</p>
+            </div>
+          </div>
+
+          <!-- Chat -->
+          <div class="game-chat">
+            <h3>Chat</h3>
+            <div class="audio-controls">
+              <button id="toggleMicBtn" class="btn btn-small" title="Toggle Microphone">
+                🎤 Mic Off
+              </button>
+              <button id="toggleSpeakerBtn" class="btn btn-small" title="Toggle Speaker">
+                🔊 Speaker On
+              </button>
+            </div>
+            <div id="chatMessages" class="chat-messages"></div>
+            <div class="chat-input">
+              <input type="text" id="chatInput" placeholder="Type a message..." maxlength="200">
+              <button id="sendChatBtn" class="btn btn-small">Send</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameOverScreen" class="screen">
+      <div class="container">
+        <h1 id="gameOverTitle"></h1>
+        <p id="gameOverMessage" class="game-over-message"></p>
+        <button id="backToMenuBtn" class="btn btn-primary">Back to Menu</button>
+      </div>
+    </div>
+
+    <!-- Error Toast -->
+    <div id="errorToast" class="toast"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>
