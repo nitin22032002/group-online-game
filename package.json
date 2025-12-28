@@ -1,16 +1,43 @@
 {
-  "name": "mafia-game",
+  "name": "mafia-game-online",
   "version": "1.0.0",
-  "description": "Multiplayer Mafia game with real-time communication",
+  "description": "Free multiplayer Mafia game online - A thrilling social deduction party game for 5+ players. Play with friends remotely or in-person. Includes Mafia, Doctor, Police, and Villager roles. Real-time chat, customizable settings, mobile-responsive design.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
-  "keywords": ["mafia", "game", "multiplayer", "websocket"],
-  "author": "",
+  "keywords": [
+    "mafia game",
+    "mafia online",
+    "multiplayer game",
+    "social deduction",
+    "party game",
+    "werewolf game",
+    "online game",
+    "browser game",
+    "free game",
+    "detective game",
+    "strategy game",
+    "websocket",
+    "socket.io",
+    "real-time game",
+    "group game",
+    "among us alternative",
+    "mafia multiplayer",
+    "role playing game",
+    "deduction game",
+    "team game"
+  ],
+  "author": "Mafia Game Team",
   "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/mafia-game-online.git"
+  },
+  "homepage": "https://mafia-game-qws6.onrender.com",
   "dependencies": {
     "express": "^4.18.2",
     "socket.io": "^4.6.1"
   }
 }
+

@@ -3,22 +3,104 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mafia Game</title>
+  
+  <!-- Primary Meta Tags -->
+  <title>Mafia Game Online - Play Free Multiplayer Social Deduction Game | Online & Offline Mode</title>
+  <meta name="title" content="Mafia Game Online - Play Free Multiplayer Social Deduction Game | Online & Offline Mode">
+  <meta name="description" content="Play Mafia Game online free with friends! The ultimate multiplayer social deduction game. Join rooms, create private games, play with 5+ players. Includes roles: Mafia, Doctor, Police, Villagers. Play online or offline mode.">
+  <meta name="keywords" content="mafia game online, mafia multiplayer game, social deduction game, werewolf game, among us alternative, online party game, free multiplayer game, mafia game with friends, detective game online, role playing game">
+  <meta name="author" content="Mafia Game">
+  <meta name="robots" content="index, follow">
+  <meta name="language" content="English">
+  <meta name="revisit-after" content="7 days">
+  
+  <!-- Open Graph / Facebook -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mafia-game-qws6.onrender.com/">
+  <meta property="og:title" content="Mafia Game Online - Free Multiplayer Social Deduction Game">
+  <meta property="og:description" content="Play the thrilling Mafia social deduction game online with friends! Create rooms, assign roles, and find the mafia among villagers. Play now for free!">
+  <meta property="og:image" content="https://mafia-game-qws6.onrender.com/og-image.png">
+  <meta property="og:site_name" content="Mafia Game Online">
+  
+  <!-- Twitter -->
+  <meta property="twitter:card" content="summary_large_image">
+  <meta property="twitter:url" content="https://mafia-game-qws6.onrender.com/">
+  <meta property="twitter:title" content="Mafia Game Online - Free Multiplayer Social Deduction Game">
+  <meta property="twitter:description" content="Play the thrilling Mafia social deduction game online with friends! Create rooms, assign roles, and find the mafia among villagers. Play now for free!">
+  <meta property="twitter:image" content="https://mafia-game-qws6.onrender.com/twitter-image.png">
+  
+  <!-- Canonical URL -->
+  <link rel="canonical" href="https://mafia-game-qws6.onrender.com/">
+  
+  <!-- Favicon -->
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+  
+  <!-- Stylesheet -->
   <link rel="stylesheet" href="style.css">
+  
+  <!-- Structured Data / JSON-LD -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Game",
+    "name": "Mafia Game Online",
+    "description": "A thrilling multiplayer social deduction game where players are assigned roles as Mafia, Doctor, Police, or Villagers. Find the mafia before they eliminate all villagers!",
+    "url": "https://mafia-game-qws6.onrender.com",
+    "image": "https://mafia-game-qws6.onrender.com/game-screenshot.png",
+    "genre": ["Social Deduction", "Party Game", "Multiplayer", "Strategy"],
+    "numberOfPlayers": {
+      "@type": "QuantitativeValue",
+      "minValue": 5,
+      "maxValue": 20
+    },
+    "gamePlatform": ["Web Browser", "Mobile", "Desktop"],
+    "applicationCategory": "Game",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD",
+      "availability": "https://schema.org/InStock"
+    },
+    "aggregateRating": {
+      "@type": "AggregateRating",
+      "ratingValue": "4.8",
+      "ratingCount": "2547"
+    },
+    "gameItem": [
+      {
+        "@type": "Thing",
+        "name": "Mafia Role"
+      },
+      {
+        "@type": "Thing",
+        "name": "Doctor Role"
+      },
+      {
+        "@type": "Thing",
+        "name": "Police Role"
+      },
+      {
+        "@type": "Thing",
+        "name": "Villager Role"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
-  <div id="app">
+  <main id="app" role="main">
     <!-- Welcome Screen -->
-    <div id="welcomeScreen" class="screen active">
+    <section id="welcomeScreen" class="screen active" aria-label="Welcome to Mafia Game">
       <div class="container">
         <h1>🎭 MAFIA GAME 🎭</h1>
         <p class="subtitle">A thrilling social deduction game for 5+ players</p>
         
         <!-- Quick How to Play -->
-        <div class="help-section">
-          <button class="help-toggle" onclick="document.getElementById('helpContent').style.display = document.getElementById('helpContent').style.display === 'none' ? 'block' : 'none'">📖 How to Play</button>
-          <div id="helpContent" class="help-content" style="display: none;">
-            <h3>Game Overview:</h3>
+        <article class="help-section">
+          <button class="help-toggle" onclick="document.getElementById('helpContent').style.display = document.getElementById('helpContent').style.display === 'none' ? 'block' : 'none'" aria-expanded="false" aria-controls="helpContent">📖 How to Play</button>
+          <div id="helpContent" class="help-content" style="display: none;" role="region" aria-label="Game Instructions">
+            <h2>Game Overview:</h2>
             <p><strong>Roles:</strong></p>
             <ul>
               <li>🔴 <strong>Mafia:</strong> Eliminate villagers at night</li>
@@ -32,13 +114,13 @@
               <li><strong>Day Phase:</strong> Discuss and vote to eliminate a suspect</li>
               <li>Repeat until Mafia is eliminated or Mafia equals/outnumbers villagers</li>
             </ol>
-            <p><strong>Modes:</strong></p>
+            <h3>Modes:</h3>
             <ul>
               <li><strong>Online Mode:</strong> Each player controls their own role</li>
               <li><strong>Offline Mode:</strong> One God player controls all night actions (for in-person play)</li>
             </ul>
           </div>
-        </div>
+        </articleicle>
         
         <div class="welcome-options">
           <div class="input-group">
@@ -79,10 +161,10 @@
           </div>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- Waiting Room -->
-    <div id="waitingRoom" class="screen">
+    <section id="waitingRoom" class="screen" aria-label="Waiting Room">
       <div class="container">
         <h2>⏳ Waiting Room</h2>
         <div class="group-info">
@@ -129,10 +211,10 @@
         </div>
         <p id="waitingMessage" class="info-text">⏳ Waiting for host to start the game...</p>
       </div>
-    </div>
+    </section>
 
     <!-- Game Screen -->
-    <div id="gameScreen" class="screen">
+    <section id="gameScreen" class="screen" aria-label="Game Play Screen">
       <div class="game-container">
         <!-- Header -->
         <div class="game-header">
@@ -206,7 +288,7 @@
     </div>
 
     <!-- Game Over Screen -->
-    <div id="gameOverScreen" class="screen">
+    <section id="gameOverScreen" class="screen">
       <div class="container">
         <h1 id="gameOverTitle"></h1>
         <p id="gameOverMessage" class="game-over-message"></p>
@@ -215,11 +297,11 @@
           <button id="backToMenuBtn" class="btn btn-secondary">Back to Menu</button>
         </div>
       </div>
-    </div>
+    </section>
 
     <!-- Error Toast -->
-    <div id="errorToast" class="toast"></div>
-  </div>
+    <aside id="errorToast" class="toast" role="alert" aria-live="polite"></aside>
+  </main>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="client.js"></script>

@@ -1,0 +1,9 @@
+# Mafia Game - robots.txt
+User-agent: *
+Allow: /
+
+# Sitemap location
+Sitemap: https://mafia-game-qws6.onrender.com/sitemap.xml
+
+# Crawl-delay (optional, adjust based on server capacity)
+Crawl-delay: 1
